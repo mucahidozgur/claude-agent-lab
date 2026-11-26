@@ -12,7 +12,7 @@ def main() -> int:
     load_dotenv()
 
     settings = config.get_settings()
-    print(f"Model: {settings.claude_model}")
+    print(f"Model: {settings.groq_model}")
 
     response = llm.ask("Reply with exactly: SMOKE_OK")
     print(f"Response: {response}")

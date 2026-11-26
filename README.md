@@ -1,34 +1,58 @@
-# claude-agent-lab
+# Multi-Agent Orchestrator with MCP, RAG, and Evals
 
-A minimal but production-shaped multi-agent system built on the Anthropic Claude API.
-It shows how the pieces of a real agent stack fit together — routing, memory, retrieval,
-evaluation, tool servers, and cost measurement — without framework bloat.
+**claude-agent-lab** is a minimal but production-shaped multi-agent system in Python 3.11+.
+Every user query enters through a single Orchestrator Agent that dynamically routes it to the
+right backend: a Retrieval-Augmented Generation (RAG) pipeline over ChromaDB for unstructured
+knowledge, or a Model Context Protocol (MCP) server over SQLite for structured data. Quality
+is continuously measured by an automated eval harness built to catch hallucinations, and a
+caching benchmark demonstrates real latency wins on large system prompts.
+
+> **Provider note:** While initially designed for the Claude API, the LLM provider is
+> abstracted behind a single `llm.ask()` wrapper and currently powered by Groq
+> (`openai/gpt-oss-120b`) for high-speed, low-latency execution. Swapping providers means
+> touching two files (`config.py`, `llm.py`) — nothing else in the stack knows which vendor
+> is on the other end.
 
 ## What this project demonstrates
 
-1. **Orchestrator agent** — a router that picks the right specialist agent for each request.
-2. **Shared memory layer** — persistent, cross-agent working memory.
-3. **RAG pipeline** — retrieval-augmented generation with source citations.
-4. **Eval harness** — repeatable prompt/response quality checks.
-5. **Custom MCP server** — a Model Context Protocol server exposing project tools.
-6. **Prompt-caching cost benchmark** — measures tokens and cost with and without caching.
+- **Dynamic tool routing via an Orchestrator Agent** — an LLM-powered router that classifies
+  each query and dispatches it to the correct backend, with graceful fallback when the
+  router's JSON output is malformed.
+- **Model Context Protocol (MCP) server implementation** — a custom FastMCP server exposing
+  read-only SQLite tools (`list_tables`, `run_query`) over stdio, plus a reusable async
+  client consumed by the orchestrator.
+- **RAG pipeline with source citations** — sentence-based chunking into a persistent
+  ChromaDB collection, top-k retrieval, and grounded answers that cite their source file.
+- **Automated Eval Harness** — keyword-graded test cases that measure answer accuracy and
+  guard against hallucination (e.g., refusing out-of-domain questions instead of guessing).
+- **Context Caching Benchmark** — a cold-start vs. warm-start latency comparison over a
+  ~1,350-word system prompt, demonstrating Groq's automatic context caching in real numbers.
 
 ## Architecture
 
 ```
-User request
-     │
-     ▼
-Orchestrator ──▶ Specialist agents (BaseAgent)
-     │                │
-     ▼                ▼
-Shared memory ◀── RAG pipeline (ChromaDB + citations)
-     │
-     ▼
-Claude API (llm.ask) ◀── MCP server
-     │
-     ▼
-Evals + caching benchmark
+                         User query
+                              │
+                              ▼
+                   ┌─────────────────────┐
+                   │  Orchestrator Agent │  agents/orchestrator.py
+                   │  (LLM JSON routing) │
+                   └─────────┬───────────┘
+           {"tool":          │          {"tool":
+        "knowledge_base"}    │           "database"}
+                ┌────────────┴────────────┐
+                ▼                         ▼
+   ┌───────────────────────┐   ┌───────────────────────┐
+   │      RAG Pipeline     │   │  MCP Server (SQLite)  │
+   │  ChromaDB + citations │   │  FastMCP over stdio   │
+   │   rag/engine.py       │   │  mcp_server/server.py │
+   └───────────┬───────────┘   └───────────┬───────────┘
+               └─────────────┬─────────────┘
+                             ▼
+                   ┌─────────────────────┐
+                   │    llm.ask()        │
+                   │    Groq API         │
+                   └─────────────────────┘
 ```
 
 ## Quickstart
@@ -36,9 +60,30 @@ Evals + caching benchmark
 Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/).
 
 ```powershell
+# 1. Install dependencies
 uv sync --extra dev
-Copy-Item .env.example .env   # then edit .env and paste your real API key
+
+# 2. Configure your API key
+Copy-Item .env.example .env   # then paste your real GROQ_API_KEY into .env
+
+# 3. Smoke test the LLM connection
 uv run python scripts/smoke_test.py
+
+# 4. Set up the demo database and verify the MCP server
+uv run python scripts/init_db.py
+uv run python scripts/test_mcp_client.py
+
+# 5. Ingest documents and test RAG (first run downloads Chroma's embedding model, ~80 MB)
+uv run python scripts/test_rag.py
+
+# 6. Run the end-to-end orchestrator
+uv run python scripts/test_orchestrator.py
+
+# 7. Measure quality with the eval harness
+uv run python scripts/run_evals.py
+
+# 8. Compare cold vs. warm latency with the caching benchmark
+uv run python scripts/test_caching.py
 ```
 
 ## Project structure
@@ -50,10 +95,19 @@ claude-agent-lab/
 ├── .env.example
 ├── .gitignore
 ├── data/
-│   └── .gitkeep
+│   ├── .gitkeep
+│   └── docs/
+│       ├── company_policy.txt
+│       └── product_info.txt
 ├── scripts/
 │   ├── dev.ps1
-│   └── smoke_test.py
+│   ├── init_db.py
+│   ├── run_evals.py
+│   ├── smoke_test.py
+│   ├── test_caching.py
+│   ├── test_mcp_client.py
+│   ├── test_orchestrator.py
+│   └── test_rag.py
 ├── src/
 │   └── claude_agent_lab/
 │       ├── __init__.py
@@ -61,27 +115,32 @@ claude-agent-lab/
 │       ├── llm.py
 │       ├── agents/
 │       │   ├── __init__.py
-│       │   └── base.py
+│       │   ├── base.py
+│       │   └── orchestrator.py
 │       ├── memory/
 │       │   └── __init__.py
 │       ├── rag/
-│       │   └── __init__.py
+│       │   ├── __init__.py
+│       │   └── engine.py
 │       ├── mcp_server/
-│       │   └── __init__.py
+│       │   ├── __init__.py
+│       │   ├── client.py
+│       │   └── server.py
 │       └── evals/
-│           └── __init__.py
+│           ├── __init__.py
+│           └── harness.py
 └── tests/
     └── test_smoke.py
 ```
 
 ## Roadmap
 
-- [ ] Orchestrator + specialist agents (`src/claude_agent_lab/agents/`)
+- [x] Orchestrator + specialist agents
+- [x] RAG pipeline with citations (ChromaDB)
+- [x] Custom MCP server (SQLite over stdio)
+- [x] Eval harness
+- [x] Context caching benchmark (Groq)
 - [ ] Shared memory layer (`src/claude_agent_lab/memory/`)
-- [ ] RAG pipeline with citations (`src/claude_agent_lab/rag/`)
-- [ ] Eval harness (`src/claude_agent_lab/evals/`)
-- [ ] Custom MCP server (`src/claude_agent_lab/mcp_server/`)
-- [ ] Prompt-caching cost benchmark
 
 ## License
 

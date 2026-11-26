@@ -1,12 +1,12 @@
-"""Thin wrapper around the Anthropic Messages API."""
+"""Thin wrapper around the Groq chat completions API."""
 
-from anthropic import Anthropic
+from groq import Groq
 
 from claude_agent_lab.config import get_settings
 
 
 def ask(prompt: str, system: str | None = None, max_tokens: int = 512) -> str:
-    """Send a single user message to Claude and return the text reply.
+    """Send a single user message to a Groq-hosted model and return the text reply.
 
     Args:
         prompt: The user message to send.
@@ -14,18 +14,19 @@ def ask(prompt: str, system: str | None = None, max_tokens: int = 512) -> str:
         max_tokens: Maximum number of tokens to generate.
 
     Returns:
-        The concatenated text of every text block in the response.
+        The text content of the first response choice.
     """
     settings = get_settings()
-    client = Anthropic(api_key=settings.anthropic_api_key)
+    client = Groq(api_key=settings.groq_api_key)
 
-    kwargs: dict[str, object] = {
-        "model": settings.claude_model,
-        "max_tokens": max_tokens,
-        "messages": [{"role": "user", "content": prompt}],
-    }
+    messages: list[dict[str, str]] = []
     if system is not None:
-        kwargs["system"] = system
+        messages.append({"role": "system", "content": system})
+    messages.append({"role": "user", "content": prompt})
 
-    response = client.messages.create(**kwargs)
-    return "".join(block.text for block in response.content if block.type == "text")
+    response = client.chat.completions.create(
+        model=settings.groq_model,
+        max_tokens=max_tokens,
+        messages=messages,
+    )
+    return response.choices[0].message.content or ""

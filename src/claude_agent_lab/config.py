@@ -10,8 +10,8 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
-    anthropic_api_key: str
-    claude_model: str = "claude-opus-5-5"
+    groq_api_key: str
+    groq_model: str = "openai/gpt-oss-120b"
 
 
 @lru_cache(maxsize=1)

@@ -11,6 +11,8 @@ build/
 
 # Local data & logs
 .chroma/
+data/chroma/
+data/*.db
 *.log
 
 # Tooling caches
