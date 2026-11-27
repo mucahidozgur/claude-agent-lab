@@ -7,13 +7,26 @@ from claude_agent_lab import llm
 from claude_agent_lab.mcp_server.client import execute_db_query
 from claude_agent_lab.rag.engine import query_rag
 
-ROUTING_SYSTEM_PROMPT = (
-    "You are a router for a company assistant. Decide which tool can answer the "
-    "user's question and reply with ONLY valid JSON, no other text, in exactly "
-    'one of these two forms: {"tool": "database"} if the question is about '
-    'employees, roles, departments, or HR data, or {"tool": "knowledge_base"} '
-    "if the question is about company policies or products."
-)
+ROUTING_SYSTEM_PROMPT = """
+You are a routing agent. Your job is to classify the user's query and return ONLY a JSON object.
+
+Rules:
+- If the query is about company policies, vacation, sick leave, products, warranty, or general knowledge, use: {"tool": "knowledge_base"}
+- If the query is about employees, specific people, names, roles, departments, or database records, use: {"tool": "database"}
+
+Examples:
+Query: "How many vacation days do I get?"
+Output: {"tool": "knowledge_base"}
+
+Query: "Who is the manager in Sales?"
+Output: {"tool": "database"}
+
+Query: "What is the warranty on the widget?"
+Output: {"tool": "knowledge_base"}
+
+Query: "Who works in the Tech department?"
+Output: {"tool": "database"}
+"""
 
 _JSON_OBJECT = re.compile(r"\{[^{}]*\}")
 _DEPARTMENTS = ("Tech", "Product", "Sales")

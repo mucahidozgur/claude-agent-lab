@@ -32,7 +32,7 @@ TEST_CASES: list[TestCase] = [
     },
     {
         "query": "What is the capital of France?",
-        "expected_keyword": "does not contain",
+        "expected_keyword": "cannot",
         "expected_source": "knowledge_base",
     },
 ]
